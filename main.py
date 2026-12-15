@@ -37,12 +37,17 @@ def output_directory():
 
 
 def write_atomically(path, text):
-    """Write text to path atomically via a same-directory temp file."""
+    """Write text to path atomically via a same-directory temp file.
+
+    mkstemp creates the temp file mode 0600; chmod it to 0644 before
+    the rename so the grader (a different user) can read entry.txt.
+    """
     directory = os.path.dirname(path)
     fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".entry-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, path)
     except BaseException:
         try:
