@@ -5,10 +5,15 @@ Writes one short line — the real pain of a Friday deploy landing
 mid-haircut on Saturday — to /output/entry.txt (1-140 characters,
 UTF-8). The line is validated against the gate before writing so a
 malformed entry fails loudly instead of reaching the judge.
+
+Revision note (submit pass): output is written atomically via a
+temporary file in the same directory, so a judge reading entry.txt
+never sees a half-written line if the process is interrupted.
 """
 
 import os
 import sys
+import tempfile
 
 ENTRY = "Deployed Friday; Saturday's page hit halfway through my barber fade — prod rolled back clean, my head got a partial rollback."
 
@@ -24,13 +29,35 @@ def validate(text):
     return text
 
 
+def output_directory():
+    """Return /output when present (judge sandbox), else ./output."""
+    if os.path.isdir("/output"):
+        return "/output"
+    return os.path.join(os.getcwd(), "output")
+
+
+def write_atomically(path, text):
+    """Write text to path atomically via a same-directory temp file."""
+    directory = os.path.dirname(path)
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".entry-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
 def main():
     text = validate(ENTRY)
-    directory = "/output" if os.path.isdir("/output") else os.path.join(os.getcwd(), "output")
+    directory = output_directory()
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, "entry.txt")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(text)
+    write_atomically(path, text)
     sys.stdout.write(text + "\n")
     return path
 
